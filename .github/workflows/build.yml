@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            configure: -G Xcode "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          - name: Windows
+            os: windows-latest
+            configure: -A x64
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake -B build ${{ matrix.configure }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir staging
+          cp -R "build/VoxWaveGlue_artefacts/Release/VST3/VoxWave Glue.vst3" staging/
+          cp -R "build/VoxWaveGlue_artefacts/Release/AU/VoxWave Glue.component" staging/
+          # Ad-hoc signature only: Apple Silicon refuses to load unsigned code
+          codesign --force --sign - "staging/VoxWave Glue.vst3" "staging/VoxWave Glue.component"
+          lipo "staging/VoxWave Glue.component/Contents/MacOS/VoxWave Glue" -verify_arch arm64 x86_64
+          ditto -c -k staging VoxWave-Glue-macOS.zip
+
+      - name: Validate Audio Unit
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "staging/VoxWave Glue.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Vglu Vxwv
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "build/VoxWaveGlue_artefacts/Release/VST3/VoxWave Glue.vst3" -DestinationPath VoxWave-Glue-Windows.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VoxWave-Glue-${{ matrix.name }}
+          path: VoxWave-Glue-${{ matrix.name }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" VoxWave-Glue-macOS.zip VoxWave-Glue-Windows.zip --verify-tag --generate-notes --title "VoxWave Glue $GITHUB_REF_NAME"
