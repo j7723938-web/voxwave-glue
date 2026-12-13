@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(VoxWaveGlue VERSION 1.0.0 LANGUAGES C CXX)
+project(VoxWaveGlue VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,19 +36,14 @@ juce_add_plugin(VoxWaveGlue
     VST3_CATEGORIES Fx Dynamics
     AU_MAIN_TYPE kAudioUnitType_Effect)
 
-juce_add_binary_data(VoxWaveGlueData SOURCES
-    Assets/Fonts/Inter-Medium.ttf
-    Assets/Fonts/Inter-SemiBold.ttf)
-
 target_sources(VoxWaveGlue PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/PresetManager.cpp
     Source/DSP/GlueCompressor.cpp
     Source/DSP/SidechainFilter.cpp
     Source/DSP/SoftClipper.cpp
-    Source/UI/LookAndFeel.cpp
-    Source/UI/GlassKnob.cpp
-    Source/UI/GRMeter.cpp)
+    Source/UI/GlassKnob.cpp)
 
 target_compile_definitions(VoxWaveGlue PUBLIC
     JUCE_WEB_BROWSER=0
@@ -57,7 +52,6 @@ target_compile_definitions(VoxWaveGlue PUBLIC
 
 target_link_libraries(VoxWaveGlue
     PRIVATE
-        VoxWaveGlueData
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

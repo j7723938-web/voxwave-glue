@@ -38,14 +38,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout VoxWaveGlueProcessor::create
     const auto hertz = Attributes().withLabel ("Hz").withStringFromValueFunction (
         [] (float v, int) { return String (roundToInt (v)) + " Hz"; });
     const auto percent = Attributes().withLabel ("%").withStringFromValueFunction (
-        [] (float v, int) { return String (roundToInt (v)) + " %"; });
+        [] (float v, int) { return String (v, 1) + " %"; });
 
     NormalisableRange<float> hpfRange (20.0f, 300.0f);
     hpfRange.setSkewForCentre (90.0f);
 
     AudioProcessorValueTreeState::ParameterLayout layout;
 
-    layout.add (std::make_unique<AudioParameterFloat>  (id (ParamID::threshold), "Threshold", NormalisableRange<float> (-20.0f, 20.0f), 0.0f, decibels),
+    layout.add (std::make_unique<AudioParameterFloat>  (id (ParamID::threshold), "Threshold", NormalisableRange<float> (-20.0f, 20.0f), 20.0f, decibels),
                 std::make_unique<AudioParameterChoice> (id (ParamID::ratio),     "Ratio",     StringArray { "2:1", "4:1", "10:1" }, 1),
                 std::make_unique<AudioParameterChoice> (id (ParamID::attack),    "Attack",    StringArray { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 4),
                 std::make_unique<AudioParameterChoice> (id (ParamID::release),   "Release",   StringArray { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "Auto" }, GlueCompressor::autoRelease),
@@ -125,7 +125,10 @@ void VoxWaveGlueProcessor::setStateInformation (const void* data, int size)
 {
     if (const auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            presets.stateRestored();
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

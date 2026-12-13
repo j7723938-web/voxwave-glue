@@ -1,64 +1,80 @@
 #include "GlassKnob.h"
-#include "LookAndFeel.h"
 
-GlassKnob::Dial::Dial()
-    : juce::Slider (juce::Slider::RotaryVerticalDrag, juce::Slider::TextBoxBelow)
+namespace
 {
-    setTextBoxStyle (juce::Slider::TextBoxBelow, false, 72, 18);
-    setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    setMouseDragSensitivity (200);
+    constexpr int knobOverlap = 4; // the arc starts 4 px inside the slider bounds
 }
 
-void GlassKnob::Dial::setLit (bool shouldBeLit)
+GlassKnob::GlassKnob (const juce::String& title, juce::AudioProcessorValueTreeState& state,
+                      const juce::String& parameterID, std::optional<double> litWhen)
+    : titleText (title.toUpperCase()),
+      litValue (litWhen),
+      attachment (state, parameterID, slider)
 {
-    if (std::exchange (lit, shouldBeLit) != shouldBeLit)
-        repaint();
+    slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    slider.setMouseDragSensitivity (220);
+    slider.setTitle (title);
+    addAndMakeVisible (slider);
+
+    displayPosition = slider.valueToProportionOfLength (slider.getValue());
+    slider.getProperties().set ("vwDisplayPos", displayPosition);
+    slider.onValueChange = [this] { valueChanged(); };
+    valueChanged();
 }
 
-// The timer only runs while the hover glow is fading.
-void GlassKnob::Dial::mouseEnter (const juce::MouseEvent& e) { juce::Slider::mouseEnter (e); startTimerHz (60); }
-void GlassKnob::Dial::mouseExit  (const juce::MouseEvent& e) { juce::Slider::mouseExit (e);  startTimerHz (60); }
-void GlassKnob::Dial::mouseUp    (const juce::MouseEvent& e) { juce::Slider::mouseUp (e);    startTimerHz (60); }
-
-void GlassKnob::Dial::timerCallback()
+void GlassKnob::valueChanged()
 {
-    const auto target = isMouseOverOrDragging (true) ? 1.0f : 0.0f;
-    glow += (target - glow) * 0.25f;
-
-    if (std::abs (target - glow) < 0.02f)
+    if (litValue.has_value())
     {
-        glow = target;
+        if (juce::approximatelyEqual (slider.getValue(), *litValue))
+            slider.getProperties().set ("vwLit", true);
+        else
+            slider.getProperties().remove ("vwLit");
+    }
+
+    startTimerHz (60);
+    slider.repaint();
+}
+
+void GlassKnob::place (juce::Point<int> topCentre, int knobSize)
+{
+    setBounds (topCentre.x - knobSize / 2, topCentre.y, knobSize, titleHeight - knobOverlap + knobSize);
+    slider.setBounds (0, titleHeight - knobOverlap, knobSize, knobSize);
+}
+
+void GlassKnob::paint (juce::Graphics& g)
+{
+    g.setColour (VoxWaveLookAndFeel::theme (*this).textSecondary);
+    g.setFont (VoxWaveLookAndFeel::font (10.0f, true, 2.0f));
+    g.drawText (titleText, 0, 0, getWidth() + 2, titleHeight, juce::Justification::centredTop); // +2: trailing letter-spacing
+}
+
+bool GlassKnob::hitTest (int x, int y)
+{
+    // Only the round part reacts, so overlapping bounds never steal each other's clicks.
+    return slider.getBounds().getCentre().getDistanceFrom ({ x, y }) <= slider.getWidth() / 2;
+}
+
+VoxWaveLookAndFeel::KnobGeometry GlassKnob::getGeometryInParent() const
+{
+    auto k = VoxWaveLookAndFeel::knobGeometry (slider.getLocalBounds().toFloat(), false);
+    k.centre += (slider.getPosition() + getPosition()).toFloat();
+    return k;
+}
+
+void GlassKnob::timerCallback()
+{
+    const auto target = slider.valueToProportionOfLength (slider.getValue());
+    displayPosition += 0.35 * (target - displayPosition);
+
+    if (std::abs (target - displayPosition) < 0.001)
+    {
+        displayPosition = target;
         stopTimer();
     }
 
-    repaint();
-}
-
-GlassKnob::GlassKnob (juce::AudioProcessorValueTreeState& state, const juce::String& parameterID,
-                      const juce::String& titleText, std::optional<double> litValue)
-    : attachment (state, parameterID, dial)
-{
-    title.setText (titleText, juce::dontSendNotification);
-    title.setFont (theme::font (11.0f, true));
-    title.setColour (juce::Label::textColourId, theme::textDim);
-    title.setJustificationType (juce::Justification::centred);
-    title.setInterceptsMouseClicks (false, false);
-
-    dial.setTitle (titleText);
-
-    if (litValue.has_value())
-    {
-        dial.onValueChange = [this, litValue] { dial.setLit (juce::approximatelyEqual (dial.getValue(), *litValue)); };
-        dial.onValueChange();
-    }
-
-    addAndMakeVisible (title);
-    addAndMakeVisible (dial);
-}
-
-void GlassKnob::resized()
-{
-    auto area = getLocalBounds();
-    title.setBounds (area.removeFromTop (16));
-    dial.setBounds (area);
+    slider.getProperties().set ("vwDisplayPos", displayPosition);
+    slider.repaint();
 }

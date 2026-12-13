@@ -1,0 +1,38 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+/** Factory presets plus user presets, stored as XML files (*.gluepreset) in
+      macOS:   ~/Library/Application Support/VoxWave/Glue/Presets
+      Windows: %APPDATA%\VoxWave\Glue\Presets
+
+    Use from the message thread only, except for stateRestored().
+*/
+class PresetManager
+{
+public:
+    static constexpr auto fileExtension = ".gluepreset";
+
+    explicit PresetManager (juce::AudioProcessorValueTreeState& s) : state (s) {}
+
+    static juce::StringArray getFactoryNames();
+    void loadFactory (int index);
+
+    static juce::File getUserDirectory();
+    static juce::Array<juce::File> getUserPresets();
+    static juce::File getFileForName (const juce::String& name);
+
+    bool save (const juce::File&);
+    bool load (const juce::File&);
+
+    /** Name of the preset loaded last; saved with the session. */
+    juce::String getCurrentName() const;
+
+    /** Call after the host has replaced the state. */
+    void stateRestored();
+
+private:
+    template <typename ValueForParameter> void apply (const juce::String& name, ValueForParameter&&);
+
+    juce::AudioProcessorValueTreeState& state;
+};

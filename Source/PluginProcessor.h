@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/GlueCompressor.h"
+#include "PresetManager.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -54,6 +55,7 @@ public:
     float readOutputPeak (int channel) noexcept { return outputPeak[(size_t) channel].exchange (0.0f, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState apvts;
+    PresetManager presets { apvts };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

@@ -2,7 +2,9 @@
 
 A VCA bus compressor modelled on the classic British G-series console design, with the extras you want in a modern mix: sidechain high-pass, parallel mix, mid/side and an output soft clipper. VST3 and AU, for macOS and Windows.
 
-![VoxWave Glue](Assets/screenshot.png)
+![VoxWave Glue, dark mode](Assets/screenshot.png)
+
+![VoxWave Glue, light mode](Assets/screenshot-light.png)
 
 ## Download
 
@@ -34,6 +36,10 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"VoxWave Glue.vst3"
 - **Soft Clip** starting at +0.5 dBFS, with a ceiling of +2 dBFS
 - **VCA colour**: subtle 2nd and 3rd harmonics that grow with gain reduction
 - Every parameter can be automated
+- **Presets**: five factory presets, plus your own via SAVE and LOAD
+- **Dark and light mode**, resizable window
+
+User presets are stored in `~/Library/Application Support/VoxWave/Glue/Presets` on macOS and `%APPDATA%\VoxWave\Glue\Presets` on Windows. The factory presets expect a mix peaking around −6 dBFS; adjust the threshold if yours is louder or quieter.
 
 **Starting point for glue:** 4:1, 10 ms attack, Auto release. Lower the threshold until the meter shows 2–4 dB of gain reduction.
 
@@ -52,7 +58,7 @@ The plugins end up in `build/VoxWaveGlue_artefacts/Release`.
 
 ## License
 
-The source code in this repository is released under the [MIT License](LICENSE). JUCE is licensed separately under the AGPLv3 or a commercial JUCE licence, which also applies to binaries built with it. The Inter typeface is licensed under the [SIL Open Font License](Assets/Fonts/OFL.txt).
+The source code in this repository is released under the [MIT License](LICENSE). JUCE is licensed separately under the AGPLv3 or a commercial JUCE licence, which also applies to binaries built with it.
 
 VoxWave Glue is an independent product and is not affiliated with or endorsed by Solid State Logic.
 
