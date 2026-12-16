@@ -4,7 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <array>
-#include "LookAndFeel.h"
+#include <voxwave_liquid_glass/voxwave_liquid_glass.h>
 
 /** Output level meter (L/R): thin bars, green -> yellow (from -12 dB) -> red (from -3 dB). */
 class LevelMeter : public juce::Component, private juce::Timer

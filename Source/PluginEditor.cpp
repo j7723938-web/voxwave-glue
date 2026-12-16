@@ -133,7 +133,8 @@ GlueView::GlueView (VoxWaveGlueProcessor& p)
       levelMeter ([&p] (int channel) { return p.readOutputPeak (channel); },
                   [&p] { return p.getMainBusNumOutputChannels(); })
 {
-    setOpaque (true);
+    // Transparent: the Liquid Glass layer underneath draws background and glass.
+    setOpaque (false);
 
     softClip.setClickingTogglesState (true);
 
@@ -141,16 +142,13 @@ GlueView::GlueView (VoxWaveGlueProcessor& p)
     presetBox.setTitle ("Preset");
     presetBox.onChange = [this] { presetSelected(); };
 
-    previousButton.setConnectedEdges (juce::Button::ConnectedOnRight);
-    nextButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    previousButton.setTitle ("Previous preset");
-    nextButton.setTitle ("Next preset");
-    previousButton.onClick = [this] { stepPreset (-1); };
-    nextButton.onClick     = [this] { stepPreset (+1); };
-    loadButton.onClick     = [this] { loadPresetFromFile(); };
-    themeButton.onClick    = [this] { toggleTheme(); };
+    presetBar.previousButton.setTitle ("Previous preset");
+    presetBar.nextButton.setTitle ("Next preset");
+    presetBar.onStep = [this] (int delta) { stepPreset (delta); };
+    presetBar.onLoad = [this] { loadPresetFromFile(); };
+    themeButton.onClick = [this] { toggleTheme(); };
 
-    saveButton.onClick = [this]
+    presetBar.onSave = [this]
     {
         const auto isFactory = PresetManager::getFactoryNames().contains (shownPresetName);
         saveSheet.open (isFactory ? juce::String ("My Preset") : shownPresetName);
@@ -164,9 +162,9 @@ GlueView::GlueView (VoxWaveGlueProcessor& p)
         refreshPresetList();
     };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &threshold, &sidechainHpf, &attack, &release, &makeUp, &mix,
-                                                            &ratio, &mode, &softClip, &grMeter, &levelMeter,
-                                                            &presetBox, &previousButton, &nextButton, &saveButton, &loadButton, &themeButton })
+    for (auto* c : std::initializer_list<juce::Component*> { &panelLeft, &panelCentre, &panelRight, &panelFooter, &logo, &presetBar,
+                                                            &threshold, &sidechainHpf, &attack, &release, &makeUp, &mix,
+                                                            &ratio, &mode, &softClip, &grMeter, &levelMeter, &themeButton })
         addAndMakeVisible (c);
 
     addChildComponent (saveSheet);
@@ -177,7 +175,6 @@ GlueView::GlueView (VoxWaveGlueProcessor& p)
     applyTheme();
 
     refreshPresetList();
-    addMouseListener (this, true); // panel hover, also while the mouse is over a control
 
     setSize (designWidth, designHeight);
     startTimerHz (60);
@@ -185,200 +182,57 @@ GlueView::GlueView (VoxWaveGlueProcessor& p)
 
 GlueView::~GlueView()
 {
-    removeMouseListener (this);
     setLookAndFeel (nullptr);
 }
 
 //==============================================================================
 void GlueView::resized()
 {
-    auto area = getLocalBounds();
-    headerArea = area.removeFromTop (72);
-    const auto footerArea = area.removeFromBottom (60);
+    // 8 px grid. Header 72 px, body 72..384, status bar 392..440.
+    logo.setBounds (getWidth() / 2 - 64, 8, 128, 56);
+    presetBar.setBounds (16, 20, 288, 32);
+    themeButton.setBounds (getWidth() - 48, 22, 32, 28);
+
+    panelLeft.setBounds   (16,  72, 192, 312);
+    panelCentre.setBounds (224, 72, 312, 312);
+    panelRight.setBounds  (552, 72, 192, 312);
+    panelFooter.setBounds (16, 392, 728, 48);
 
     {
-        auto h = headerArea.reduced (16, 20);
-        themeButton.setBounds (h.removeFromRight (h.getHeight()));
-        h.removeFromRight (6);
-        loadButton.setBounds (h.removeFromRight (48));
-        h.removeFromRight (4);
-        saveButton.setBounds (h.removeFromRight (48));
-        h.removeFromRight (8);
-        nextButton.setBounds (h.removeFromRight (24));
-        presetBox.setBounds (h.removeFromRight (108));
-        previousButton.setBounds (h.removeFromRight (24));
-    }
-
-    {
-        panels[panelFooter] = footerArea.toFloat().reduced (12.0f, 6.0f);
-        auto f = footerArea.reduced (24, 14);
-        softClip.setBounds (f.removeFromLeft (100));
-        f.removeFromLeft (10);
+        auto f = panelFooter.getBounds().reduced (16, 8);
+        softClip.setBounds (f.removeFromLeft (96));
+        f.removeFromLeft (8);
         mode.setBounds (f.removeFromLeft (136));
-        f.removeFromLeft (18);
-        grMeter.setBounds (f.removeFromLeft (206));
-        f.removeFromLeft (18);
+        f.removeFromLeft (24);
+        grMeter.setBounds (f.removeFromLeft (208));
+        f.removeFromLeft (24);
         levelMeter.setBounds (f);
     }
 
-    // Same panel geometry as the 808: 200 px outer panels, 12 px gaps
-    const auto body = area.toFloat().reduced (16.0f, 8.0f);
-    panels[panelLeft]   = body.withWidth (200.0f);
-    panels[panelRight]  = body.withLeft (body.getRight() - 200.0f);
-    panels[panelCentre] = body.withLeft (panels[panelLeft].getRight() + 12.0f).withRight (panels[panelRight].getX() - 12.0f);
+    const auto leftX   = panelLeft.getBounds().getCentreX();
+    const auto centreX = panelCentre.getBounds().getCentreX();
+    const auto rightX  = panelRight.getBounds().getCentreX();
 
-    constexpr int largeKnob = 190, mediumKnob = 160, pairKnob = 144, smallKnob = 128; // 808: HARMONICS 190, MIX 128
-    const auto top = juce::roundToInt (body.getY()) + 10;
-    const auto lowerRow = top + 188;
-    const auto leftX   = juce::roundToInt (panels[panelLeft].getCentreX());
-    const auto centreX = juce::roundToInt (panels[panelCentre].getCentreX());
-    const auto rightX  = juce::roundToInt (panels[panelRight].getCentreX());
+    threshold.place    ({ leftX, 80 }, 152);
+    sidechainHpf.place ({ leftX, 264 }, 104);
 
-    threshold.place ({ leftX, top }, largeKnob);
-    sidechainHpf.place ({ leftX, lowerRow }, smallKnob);
+    ratioLabelArea = { centreX - 100, 84, 200, 16 };
+    ratio.setBounds (centreX - 128, 104, 256, 32);
+    attack.place  ({ centreX - 72, 184 }, 136);
+    release.place ({ centreX + 72, 184 }, 136);
 
-    ratioLabelArea = { centreX - 100, top - 4, 202, 22 };
-    ratio.setBounds (centreX - 138, top + 20, 276, 34);
-    attack.place  ({ centreX - 73, top + 116 }, pairKnob);
-    release.place ({ centreX + 73, top + 116 }, pairKnob);
-
-    makeUp.place ({ rightX, top }, mediumKnob);
-    mix.place ({ rightX, lowerRow }, smallKnob);
+    makeUp.place ({ rightX, 80 }, 152);
+    mix.place    ({ rightX, 264 }, 104);
 
     saveSheet.setBounds (getLocalBounds());
-    staticLayer = {};
-}
-
-void GlueView::renderStaticLayer (float scale)
-{
-    using namespace juce;
-    const auto& t = lookAndFeel.getTheme();
-
-    staticLayer = Image (Image::RGB, jmax (1, roundToInt ((float) getWidth() * scale)),
-                         jmax (1, roundToInt ((float) getHeight() * scale)), false);
-    staticLayerScale = scale;
-    staticLayerBlend = themeBlend.getValue();
-
-    Graphics g (staticLayer);
-    g.addTransform (AffineTransform::scale (scale));
-    const auto bounds = getLocalBounds().toFloat();
-
-    g.setGradientFill (ColourGradient (t.backgroundTop, 0.0f, 0.0f, t.backgroundBottom, bounds.getWidth(), bounds.getHeight(), false));
-    g.fillAll();
-
-    {
-        const auto frame = bounds.reduced (1.0f);
-        g.setColour (t.panelBorder);
-        g.drawRoundedRectangle (frame.reduced (0.5f), 16.0f, 1.0f);
-
-        ColourGradient edge (t.glassHighlight.withAlpha (0.0f), frame.getX() + 16.0f, 0.0f,
-                             t.glassHighlight.withAlpha (0.0f), frame.getRight() - 16.0f, 0.0f, false);
-        edge.addColour (0.5, t.glassHighlight.withMultipliedAlpha (0.6f));
-        g.setGradientFill (edge);
-        g.fillRect (Rectangle<float> (frame.getX() + 16.0f, frame.getY() + 1.0f, frame.getWidth() - 32.0f, 1.0f));
-    }
-
-    for (const auto& panel : panels)
-        VoxWaveLookAndFeel::drawPanelShadow (g, t, panel, VoxWaveLookAndFeel::panelRadius);
-
-    for (const auto& panel : panels)
-        VoxWaveLookAndFeel::drawGlassPanel (g, t, panel);
-
-    for (const auto* knob : { &threshold, &sidechainHpf, &attack, &release, &makeUp, &mix })
-    {
-        Path body;
-        body.addEllipse (knob->getGeometryInParent().body());
-        VoxWaveLookAndFeel::drawShadowOutside (g, body, DropShadow (t.shadow.withMultipliedAlpha (1.2f),
-                                                                    roundToInt (t.shadowRadius * 1.4f), { 0, 3 }));
-    }
 }
 
 void GlueView::paint (juce::Graphics& g)
 {
-    using namespace juce;
     const auto& t = lookAndFeel.getTheme();
-
-    const auto scale = jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-
-    if (staticLayer.isNull() || ! exactlyEqual (scale, staticLayerScale) || ! exactlyEqual (themeBlend.getValue(), staticLayerBlend))
-        renderStaticLayer (scale);
-
-    g.drawImageTransformed (staticLayer, AffineTransform::scale (1.0f / scale));
-
-    for (size_t i = 0; i < panels.size(); ++i)
-    {
-        const auto h = panelHover[i].eased();
-
-        if (h <= 0.0f)
-            continue;
-
-        const auto r = panels[i];
-        const auto radius = VoxWaveLookAndFeel::panelRadius;
-        const auto highlight = t.glassHighlightStrong.withMultipliedAlpha (h);
-
-        g.setGradientFill (ColourGradient (highlight.withMultipliedAlpha (0.35f), r.getX(), r.getY(),
-                                           highlight.withAlpha (0.0f), r.getX(), r.getY() + r.getHeight() * 0.35f, false));
-        g.fillRoundedRectangle (r, radius);
-        g.setColour (highlight.withMultipliedAlpha (0.35f));
-        g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
-    }
-
-    paintLogo (g);
-
     g.setColour (t.textSecondary);
     g.setFont (VoxWaveLookAndFeel::font (10.0f, true, 2.0f));
-    g.drawText ("RATIO", ratioLabelArea, Justification::centred);
-}
-
-void GlueView::paintLogo (juce::Graphics& g) const
-{
-    using namespace juce;
-    const auto& t = lookAndFeel.getTheme();
-    const auto cx = (float) headerArea.getCentreX();
-
-    // Identical metrics to the 808 logo
-    g.setFont (VoxWaveLookAndFeel::font (14.0f, true, 4.0f));
-    g.setColour (t.accent);
-    g.drawText ("VOXWAVE", Rectangle<float> (cx - 100.0f, 10.0f, 204.0f, 20.0f), Justification::centred);
-
-    g.setFont (VoxWaveLookAndFeel::font (26.0f, true));
-    g.setColour (t.textPrimary);
-    g.drawText ("GLUE", Rectangle<float> (cx - 100.0f, 27.0f, 200.0f, 32.0f), Justification::centred);
-
-    g.setColour (t.accent);
-    g.fillRoundedRectangle (Rectangle<float> (cx - 30.0f, 61.0f, 60.0f, 2.0f), 1.0f);
-}
-
-//==============================================================================
-void GlueView::setHoveredPanel (int index)
-{
-    if (std::exchange (hoveredPanel, index) != index)
-        for (int i = 0; i < numPanels; ++i)
-            panelHover[(size_t) i].setTarget (i == index ? 1.0f : 0.0f);
-}
-
-void GlueView::mouseMove (const juce::MouseEvent& e)
-{
-    const auto position = e.getEventRelativeTo (this).position;
-    int index = -1;
-
-    if (! saveSheet.isVisible())
-        for (int i = 0; i < numPanels; ++i)
-            if (panels[(size_t) i].contains (position))
-                index = i;
-
-    setHoveredPanel (index);
-}
-
-void GlueView::mouseEnter (const juce::MouseEvent& e) { mouseMove (e); }
-
-void GlueView::mouseExit (const juce::MouseEvent& e)
-{
-    // Moving onto a child control also ends up here; only leaving the window clears the hover.
-    if (getLocalBounds().reduced (1).contains (e.getEventRelativeTo (this).getPosition()))
-        mouseMove (e);
-    else
-        setHoveredPanel (-1);
+    g.drawText ("RATIO", ratioLabelArea, juce::Justification::centred);
 }
 
 //==============================================================================
@@ -399,6 +253,10 @@ void GlueView::applyTheme()
     themeButton.setBlend (blend);
     themeButton.setTooltip (isLightMode() ? "Dark Mode" : "Light Mode");
     presetBox.sendLookAndFeelChange(); // the ComboBox caches its text colour
+
+    if (onThemeChanged)
+        onThemeChanged (lookAndFeel.getTheme());
+
     repaint();
 }
 
@@ -409,10 +267,6 @@ void GlueView::timerCallback()
 
     if (themeBlend.tick())
         applyTheme();
-
-    for (size_t i = 0; i < panels.size(); ++i)
-        if (panelHover[i].tick())
-            repaint (panels[i].expanded (2.0f).getSmallestIntegerContainer());
 
     // The host may restore a session while the editor is open.
     if (++presetSyncCounter >= 6)
@@ -518,8 +372,16 @@ void GlueView::showError (const juce::String& message)
 VoxWaveGlueEditor::VoxWaveGlueEditor (VoxWaveGlueProcessor& p)
     : AudioProcessorEditor (p), view (p)
 {
-    setOpaque (true);
+    setOpaque (false);
     addAndMakeVisible (view);
+
+    view.onThemeChanged = [this] (const VoxWaveTheme& t)
+    {
+        glass.setTheme (t, 0.5f);
+        repaint();
+    };
+    view.applyTheme();
+    glass.attachTo (*this);
 
     constexpr auto width = GlueView::designWidth, height = GlueView::designHeight;
     const auto saved = juce::jlimit (width * 3 / 4, width * 2, settings->file.getIntValue (editorWidthKey, width));
@@ -535,7 +397,16 @@ VoxWaveGlueEditor::VoxWaveGlueEditor (VoxWaveGlueProcessor& p)
 
 VoxWaveGlueEditor::~VoxWaveGlueEditor()
 {
+    glass.detach();
+    view.onThemeChanged = nullptr;
     resizableCorner->setLookAndFeel (nullptr); // it outlives the view
+}
+
+void VoxWaveGlueEditor::paint (juce::Graphics& g)
+{
+    // Software stand-in while OpenGL isn't (yet) rendering
+    if (! glass.isRendering())
+        glass.paintFallback (g);
 }
 
 void VoxWaveGlueEditor::resized()

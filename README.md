@@ -37,7 +37,8 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"VoxWave Glue.vst3"
 - **VCA colour**: subtle 2nd and 3rd harmonics that grow with gain reduction
 - Every parameter can be automated
 - **Presets**: five factory presets, plus your own via SAVE and LOAD
-- **Dark and light mode**, resizable window
+- **Liquid Glass interface** (v2): real shader-based glass with refraction, chromatic dispersion, specular highlights and soft shadows, rendered on the GPU through OpenGL. Dark mode by default, light mode as an option; resizable window
+- The audio processing is identical to 1.x: v2 changes only the interface
 
 User presets are stored in `~/Library/Application Support/VoxWave/Glue/Presets` on macOS and `%APPDATA%\VoxWave\Glue\Presets` on Windows. The factory presets expect a mix peaking around −6 dBFS; adjust the threshold if yours is louder or quieter.
 
@@ -45,11 +46,12 @@ User presets are stored in `~/Library/Application Support/VoxWave/Glue/Presets` 
 
 ## Building
 
-Requires CMake 3.22+ and a C++17 compiler (Xcode on macOS, Visual Studio 2022 or later on Windows). JUCE 8 is included as a submodule and is the only dependency.
+Requires CMake 3.22+ and a C++17 compiler (Xcode on macOS, Visual Studio 2022 or later on Windows). JUCE 8 and the shared [VoxWave Liquid Glass](https://github.com/j7723938-web/voxwave-liquid-glass) UI module are included as submodules. Minimum systems: macOS 10.15, Windows 10 (64-bit).
 
 ```sh
 git clone --recursive https://github.com/j7723938-web/voxwave-glue.git
 cd voxwave-glue
+git submodule update --init --recursive   # if you cloned without --recursive
 cmake -B build
 cmake --build build --config Release --parallel
 ```

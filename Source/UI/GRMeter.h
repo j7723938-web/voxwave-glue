@@ -2,7 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
-#include "LookAndFeel.h"
+#include <voxwave_liquid_glass/voxwave_liquid_glass.h>
 
 /** Gain-reduction meter (0 .. 12 dB):
     a thin (4 px) pink bar with a soft glow. */
