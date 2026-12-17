@@ -2,9 +2,13 @@
 
 #include "PluginProcessor.h"
 #include "UI/GRMeter.h"
+#include "UI/GlassKnob.h"
 #include "UI/LevelMeter.h"
+#include "UI/LookAndFeel.h"
+#include "UI/SegmentedButtons.h"
+#include "UI/ThemeToggle.h"
 
-#include <voxwave_liquid_glass/voxwave_liquid_glass.h>
+#include <array>
 
 /** Preferences shared by all instances, independent of the host session. */
 struct UserSettings
@@ -38,12 +42,11 @@ private:
     juce::String hint;
 };
 
-/** The whole interface at its design size; the editor scales it to the window.
-    Glass bodies (panels, knobs, buttons) are rendered by the editor's LiquidGlass. */
+/** The whole interface at its design size; the editor scales it to the window. */
 class GlueView final : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int designWidth = 760, designHeight = 456; // 8 px grid
+    static constexpr int designWidth = 760, designHeight = 476; // same as the VoxWave 808
 
     explicit GlueView (VoxWaveGlueProcessor&);
     ~GlueView() override;
@@ -51,14 +54,20 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    /** Called with the current (cross-faded) theme whenever it changes. */
-    std::function<void (const VoxWaveTheme&)> onThemeChanged;
-    void applyTheme();
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseMove  (const juce::MouseEvent&) override;
+    void mouseExit  (const juce::MouseEvent&) override;
 
 private:
+    enum { panelLeft, panelCentre, panelRight, panelFooter, numPanels };
+
     void timerCallback() override;
 
+    void renderStaticLayer (float scale);
+    void paintLogo (juce::Graphics&) const;
+    void setHoveredPanel (int index);
     void toggleTheme();
+    void applyTheme();
     bool isLightMode() const;
 
     void refreshPresetList();
@@ -71,18 +80,15 @@ private:
     juce::SharedResourcePointer<UserSettings> settings;
     VoxWaveLookAndFeel lookAndFeel;
 
-    voxwave::GlassPanel panelLeft, panelCentre, panelRight, panelFooter;
-    voxwave::GlassLogo logo { "Glue" };
-    voxwave::GlassPresetBar presetBar;
-    juce::ComboBox& presetBox = presetBar.presetBox;
-
-    voxwave::GlassKnob threshold, sidechainHpf, attack, release, makeUp, mix;
-    voxwave::SegmentedSwitch ratio, mode;
-    voxwave::GlassButton softClip { "SOFT CLIP" };
+    GlassKnob threshold, sidechainHpf, attack, release, makeUp, mix;
+    SegmentedButtons ratio, mode;
+    juce::TextButton softClip { "SOFT CLIP" };
     juce::AudioProcessorValueTreeState::ButtonAttachment softClipAttachment;
     GRMeter grMeter;
     LevelMeter levelMeter;
 
+    juce::ComboBox presetBox;
+    juce::TextButton previousButton { "<" }, nextButton { ">" }, saveButton { "SAVE" }, loadButton { "LOAD" };
     ThemeToggle themeButton;
     SavePresetSheet saveSheet;
     juce::TooltipWindow tooltipWindow { this, 600 };
@@ -91,10 +97,16 @@ private:
     juce::Array<juce::File> userPresets;
     juce::String shownPresetName;
 
-    juce::Rectangle<int> ratioLabelArea;
+    juce::Rectangle<int> headerArea, ratioLabelArea;
+    std::array<juce::Rectangle<float>, numPanels> panels;
 
+    std::array<LinearAnimation, numPanels> panelHover;
     LinearAnimation themeBlend { 200.0 };
-    int presetSyncCounter = 0;
+    int hoveredPanel = -1, presetSyncCounter = 0;
+
+    // Background, panels and shadows, re-rendered on size or theme changes only
+    juce::Image staticLayer;
+    float staticLayerScale = 0.0f, staticLayerBlend = -1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GlueView)
 };
@@ -105,12 +117,10 @@ public:
     explicit VoxWaveGlueEditor (VoxWaveGlueProcessor&);
     ~VoxWaveGlueEditor() override;
 
-    void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
     juce::SharedResourcePointer<UserSettings> settings;
-    voxwave::LiquidGlass glass;
     GlueView view;
     bool rememberSize = false;
 

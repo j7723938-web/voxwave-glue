@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
 # Both must be set before project()
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(VoxWaveGlue VERSION 2.0.0 LANGUAGES C CXX)
+project(VoxWaveGlue VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,13 +19,6 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
 endif()
 
 add_subdirectory(JUCE EXCLUDE_FROM_ALL)
-
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/voxwave-liquid-glass/voxwave_liquid_glass/voxwave_liquid_glass.h")
-    message(FATAL_ERROR "The Liquid Glass module is missing. Run: git submodule update --init --recursive")
-endif()
-
-# Shared VoxWave Liquid Glass UI (shader-based glass, widgets, theme)
-juce_add_module(${CMAKE_CURRENT_SOURCE_DIR}/modules/voxwave-liquid-glass/voxwave_liquid_glass)
 
 set(VOXWAVE_FORMATS VST3)
 if(APPLE)
@@ -49,7 +42,8 @@ target_sources(VoxWaveGlue PRIVATE
     Source/PresetManager.cpp
     Source/DSP/GlueCompressor.cpp
     Source/DSP/SidechainFilter.cpp
-    Source/DSP/SoftClipper.cpp)
+    Source/DSP/SoftClipper.cpp
+    Source/UI/GlassKnob.cpp)
 
 target_compile_definitions(VoxWaveGlue PUBLIC
     JUCE_WEB_BROWSER=0
@@ -59,7 +53,6 @@ target_compile_definitions(VoxWaveGlue PUBLIC
 target_link_libraries(VoxWaveGlue
     PRIVATE
         juce::juce_audio_utils
-        voxwave_liquid_glass
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
